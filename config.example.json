@@ -1,0 +1,6 @@
+{
+  "root": "C:/Repositories/knapsack-org",
+  "panelPort": 8090,
+  "knapviewPort": 3000,
+  "apiPort": 8095
+}

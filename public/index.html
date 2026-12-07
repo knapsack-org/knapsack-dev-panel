@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knapsack dev panel</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1>Knapsack dev panel</h1>
+        <p class="sub">Run Knapview and knapsack-server on this computer</p>
+      </div>
+      <div class="top-actions">
+        <button type="button" class="primary" data-action="start-all">Start all</button>
+        <button type="button" id="quit">Quit panel</button>
+      </div>
+    </header>
+
+    <p id="notice" class="notice" role="status" aria-live="polite"></p>
+
+    <main class="grid">
+      <section class="card" aria-labelledby="h-docker">
+        <h2 id="h-docker">Docker</h2>
+        <p class="state" id="docker-state">Checking…</p>
+        <ul class="list" id="stack-list"></ul>
+        <div class="buttons">
+          <button type="button" data-action="stack-up">Start stack</button>
+          <button type="button" data-action="stack-down">Stop stack</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-server">
+        <h2 id="h-server">Server <span class="muted" id="server-port"></span></h2>
+        <p class="state" id="server-state">Checking…</p>
+        <p class="detail" id="server-detail"></p>
+        <div class="buttons">
+          <button type="button" data-action="server-start">Start</button>
+          <button type="button" data-action="server-stop">Stop</button>
+          <button type="button" data-action="server-restart">Restart</button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-knapview">
+        <h2 id="h-knapview">Knapview <span class="muted" id="knapview-port"></span></h2>
+        <p class="state" id="knapview-state">Checking…</p>
+        <p class="detail" id="knapview-detail"></p>
+        <div class="buttons">
+          <button type="button" data-action="knapview-start">Start</button>
+          <button type="button" data-action="knapview-stop">Stop</button>
+          <button type="button" data-action="knapview-restart">Restart</button>
+          <a id="knapview-open" class="button" target="_blank" rel="noopener">Open</a>
+        </div>
+      </section>
+
+      <section class="card wide" aria-labelledby="h-images">
+        <h2 id="h-images">Worker images</h2>
+        <ul class="list" id="image-list"><li class="muted">Checking…</li></ul>
+        <p class="detail" id="workers"></p>
+        <fieldset class="source">
+          <legend>Build from</legend>
+          <label><input type="radio" name="source" value="pinned" checked /> Pinned commits</label>
+          <label><input type="radio" name="source" value="local" /> My working copy</label>
+        </fieldset>
+        <div class="buttons">
+          <button type="button" data-rebuild="python">Rebuild Python</button>
+          <button type="button" data-rebuild="matlab">Rebuild MATLAB</button>
+          <button type="button" data-rebuild="python,matlab">Rebuild both</button>
+        </div>
+      </section>
+
+      <section class="card wide" aria-labelledby="h-repos">
+        <h2 id="h-repos">Repositories</h2>
+        <table class="repos">
+          <thead>
+            <tr><th scope="col">Repository</th><th scope="col">Branch</th><th scope="col">Commit</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Action</span></th></tr>
+          </thead>
+          <tbody id="repo-rows"><tr><td colspan="5" class="muted">Checking…</td></tr></tbody>
+        </table>
+        <div class="buttons">
+          <button type="button" id="git-refresh">Check for updates</button>
+        </div>
+      </section>
+
+      <section class="card wide" aria-labelledby="h-logs">
+        <h2 id="h-logs">Logs</h2>
+        <div role="tablist" aria-label="Log" class="tabs">
+          <button type="button" role="tab" id="tab-actions" aria-controls="log" aria-selected="true" data-channel="actions">Actions</button>
+          <button type="button" role="tab" id="tab-server" aria-controls="log" aria-selected="false" tabindex="-1" data-channel="server">Server</button>
+          <button type="button" role="tab" id="tab-knapview" aria-controls="log" aria-selected="false" tabindex="-1" data-channel="knapview">Knapview</button>
+        </div>
+        <pre id="log" role="tabpanel" aria-labelledby="tab-actions" tabindex="0"></pre>
+      </section>
+    </main>
+
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2>A run is in progress</h2>
+        <p id="confirm-text"></p>
+        <div class="buttons">
+          <button value="cancel" autofocus>Cancel</button>
+          <button value="ok" class="danger">Go ahead anyway</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

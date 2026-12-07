@@ -1,0 +1,14 @@
+{
+  "name": "knapsack-dev-panel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local web panel for algorithms devs: run Knapview and knapsack-server, check Docker, rebuild the worker images, pull and restart",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test \"test/*.test.mjs\"",
+    "build-images": "node bin/build-images.mjs"
+  }
+}
