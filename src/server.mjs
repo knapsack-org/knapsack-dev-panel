@@ -104,7 +104,7 @@ async function main() {
   const quit = async () => {
     if (quitting) return;
     quitting = true;
-    console.log('stopping what the panel started…');
+    console.log('stopping what the panel started...');
     await procs.stopAll();
     process.exit(0);
   };

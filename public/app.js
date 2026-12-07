@@ -10,6 +10,8 @@ const $ = (id) => document.getElementById(id);
 const notice = $('notice');
 let status = null;
 let channel = 'actions';
+let events = null;
+let stopped = false; // after Quit: no more polling, keep the last message
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -60,7 +62,7 @@ function render(s) {
     $(`${key}-port`).textContent = `:${p.port}`;
     const starting = p.managed && !p.up;
     setState($(`${key}-state`), p.up ? `Running${p.version ? ` · version ${p.version}` : ''}` : starting ? 'Starting…' : 'Stopped', p.up ? 'ok' : starting ? 'warn' : 'off');
-    $(`${key}-detail`).textContent = p.managed ? `Started by the panel ${ago(p.startedAt)} (process ${p.pid})` : p.up ? `${label} was not started by the panel: stop or restart it where it was started.` : '';
+    $(`${key}-detail`).textContent = p.managed ? `Started by the panel ${ago(p.startedAt)} (process ${p.pid}).` : p.up ? `${label} was not started by the panel: stop or restart it where it was started.` : '';
   }
   if (s.server.managed) $('server-detail').textContent += s.catalog ? ' Algorithms: from the latest image build.' : ' Algorithms: the list in knapsack-server.';
   const open = $('knapview-open');
@@ -105,7 +107,7 @@ function disable(action, value) {
 }
 
 async function refreshStatus() {
-  if (!token) return;
+  if (!token || stopped) return;
   try {
     const { status: code, body } = await api('/api/status');
     if (code === 401) return say('This page needs the link printed in the terminal where the panel started.', 'bad');
@@ -127,6 +129,7 @@ async function refreshGit(fetchRemote) {
       const button = canPull ? el('button', { type: 'button', textContent: 'Pull and restart' }) : el('span', { className: 'muted', textContent: 'yours' });
       if (canPull) {
         button.dataset.pull = r.repo;
+        button.setAttribute('aria-label', `Pull and restart ${r.name}`);
         button.disabled = Boolean(status?.action);
         button.addEventListener('click', () => act('pull', { repo: r.repo }));
       }
@@ -146,7 +149,7 @@ async function refreshGit(fetchRemote) {
 async function act(name, body = {}) {
   let res = await api(`/api/actions/${name}`, { method: 'POST', body: JSON.stringify(body) });
   if (res.status === 409 && res.body.code === 'run-active') {
-    $('confirm-text').textContent = `${res.body.message} Cancel to wait for the run to finish.`;
+    $('confirm-text').textContent = `${res.body.message} Cancel to let it finish.`;
     const dialog = $('confirm');
     dialog.showModal();
     const answer = await new Promise((resolve) => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once: true }));
@@ -196,14 +199,16 @@ for (const b of document.querySelectorAll('[data-rebuild]')) {
 }
 $('git-refresh').addEventListener('click', () => refreshGit(true));
 $('quit').addEventListener('click', async () => {
-  await api('/api/quit', { method: 'POST' });
+  stopped = true;
+  events?.close();
+  await api('/api/quit', { method: 'POST' }).catch(() => {});
   say('The panel stopped, with what it started. Start it again from a terminal.', 'warn');
   for (const b of document.querySelectorAll('button')) b.disabled = true;
 });
 
 if (!token) say('This page needs the link printed in the terminal where the panel started.', 'bad');
 else {
-  const events = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
+  events = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
   events.addEventListener('log', (e) => {
     const { channel: c, line } = JSON.parse(e.data);
     if (c !== channel) return;

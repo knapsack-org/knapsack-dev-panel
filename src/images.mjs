@@ -1,6 +1,6 @@
 // Build the worker images knapsack-worker-<env>:local from the pinned commit or the working copy, then the local catalog.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { ENVS } from './config.mjs';
 import { pnpmCommand, run, runOk } from './exec.mjs';
 import { imageName, readPins } from './status.mjs';
@@ -30,8 +30,19 @@ const tarCmd = () => {
 export async function benchmarkContext(cfg, env, source, log) {
   const repo = cfg.repos[env];
   if (source === 'local') {
-    log(`${env}: benchmark from your working copy ${repo} (label "local")`);
-    return { dir: repo, label: 'local' };
+    // The files git sees (tracked, edited or new, not ignored): no .venv, __pycache__ or leftover folders of renamed algorithms.
+    const list = (await runOk('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: repo })).stdout.split('\0').filter(Boolean);
+    const dir = join(cfg.dataDir, 'bench', `${env}-local`);
+    rmSync(dir, { recursive: true, force: true });
+    let n = 0;
+    for (const f of list) {
+      if (!existsSync(join(repo, f))) continue; // deleted in the working copy
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      copyFileSync(join(repo, f), join(dir, f));
+      n++;
+    }
+    log(`${env}: benchmark from your working copy ${repo}: ${n} files, uncommitted changes included (label "local")`);
+    return { dir, label: 'local' };
   }
   const sha = readPins(cfg)[env]?.sha;
   if (!sha) throw new Error(`no pinned commit for ${env} in knapsack-server/images/pins.json`);
@@ -67,17 +78,28 @@ export async function buildAgent(cfg, log) {
   await runOk(pnpm, [...pre, 'build:agent'], { cwd: server, onLine: log, timeoutMs: 600000 });
 }
 
+/** Builds under a candidate tag; `describe` must pass before it becomes knapsack-worker-<env>:local. */
 export async function buildImage(cfg, env, source, log) {
   const { dir, label } = await benchmarkContext(cfg, env, source, log);
-  const args = ['build', '--progress=plain', '--build-context', `benchmark=${dir}`, '--build-arg', `BENCHMARK_SHA=${label}`, '-f', `images/worker-${env}/Dockerfile`, '-t', imageName(env), '.'];
+  const candidate = `${imageName(env)}-candidate`;
+  const args = ['build', '--progress=plain', '--build-context', `benchmark=${dir}`, '--build-arg', `BENCHMARK_SHA=${label}`, '-f', `images/worker-${env}/Dockerfile`, '-t', candidate, '.'];
   log(`$ docker ${args.join(' ')}`);
   await runOk('docker', args, { cwd: cfg.repos['knapsack-server'], onLine: log, timeoutMs: 3600000 });
+  try {
+    await writeCatalog(cfg, env, candidate, log);
+    await runOk('docker', ['tag', candidate, imageName(env)]);
+    log(`${env}: ${imageName(env)} replaced`);
+  } catch (err) {
+    throw new Error(`${env}: the new image does not work, ${imageName(env)} is unchanged. ${err.message}`);
+  } finally {
+    await run('docker', ['image', 'rm', candidate]);
+  }
 }
 
-/** `describe` of the new image → <dataDir>/catalog/catalog.<env>.json; the other environment keeps the tracked file. */
-export async function writeCatalog(cfg, env, log) {
+/** `describe` of the image → <dataDir>/catalog/catalog.<env>.json; the other environment keeps the tracked file. */
+export async function writeCatalog(cfg, env, image, log) {
   const tracked = (e) => join(cfg.repos['knapsack-server'], 'libs', 'catalog', `catalog.${e}.json`);
-  const res = await runOk('docker', ['run', '--rm', imageName(env), 'describe'], { timeoutMs: 120000 });
+  const res = await runOk('docker', ['run', '--rm', image, 'describe'], { timeoutMs: 120000 });
   const describe = JSON.parse(res.stdout);
   const expected = JSON.parse(readFileSync(tracked(env), 'utf8')).project;
   if (describe.project !== expected || !Array.isArray(describe.algorithms)) throw new Error(`${env}: describe gave project ${describe.project}, expected ${expected}`);
@@ -97,6 +119,5 @@ export async function rebuild(cfg, envs, source, log) {
   await buildAgent(cfg, log);
   for (const env of envs) {
     await buildImage(cfg, env, source, log);
-    await writeCatalog(cfg, env, log);
   }
 }

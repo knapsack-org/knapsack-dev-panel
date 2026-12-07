@@ -9,6 +9,8 @@ import { dockerInfo, imagesStatus, knapviewUp, serverUp, stackStatus, workerCont
 
 export const ACTIONS = ['start-all', 'stack-up', 'stack-down', 'server-start', 'server-stop', 'server-restart', 'knapview-start', 'knapview-stop', 'knapview-restart', 'rebuild', 'pull'];
 
+const LABEL = { server: 'The server', knapview: 'Knapview' };
+
 export class ActionError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -101,14 +103,14 @@ export function createActions(cfg, procs) {
     log(`Knapview up on http://localhost:${cfg.knapviewPort}/`);
   };
   const stop = (name, up) => async () => {
-    if (await procs.stop(name)) return log(`${name} stopped`);
-    if ((await up()).up) throw new Error(`${name} runs but was not started by the panel: stop it where it was started`);
-    log(`${name} is not running`);
+    if (await procs.stop(name)) return log(`${LABEL[name]} stopped`);
+    if ((await up()).up) throw new Error(`${LABEL[name]} runs but was not started by the panel: stop it where it was started`);
+    log(`${LABEL[name]} is not running`);
   };
   const serverStop = stop('server', () => serverUp(cfg.apiPort));
   const knapviewStop = stop('knapview', () => knapviewUp(cfg.knapviewPort));
   const restart = (name, stopFn, startFn, up) => async () => {
-    if (!procs.running.has(name) && (await up()).up) throw new Error(`${name} runs but was not started by the panel: restart it where it was started`);
+    if (!procs.running.has(name) && (await up()).up) throw new Error(`${LABEL[name]} runs but was not started by the panel: restart it where it was started`);
     await stopFn();
     await startFn();
   };
@@ -144,10 +146,11 @@ export function createActions(cfg, procs) {
     if (next.stack) await stackUp();
     const proc = next.restart;
     if (procs.running.has(proc)) await (proc === 'server' ? serverRestart : knapviewRestart)();
-    else if ((await (proc === 'server' ? serverUp(cfg.apiPort) : knapviewUp(cfg.knapviewPort))).up) log(`${proc} was not started by the panel: restart it yourself`);
-    else log(`${proc} is not running: start it when you need it`);
+    else if ((await (proc === 'server' ? serverUp(cfg.apiPort) : knapviewUp(cfg.knapviewPort))).up) log(`${LABEL[proc]} was not started by the panel: restart it yourself`);
+    else log(`${LABEL[proc]} is not running: start it when you need it`);
     if (next.imagesOutdated) log('the worker images are out of date: rebuild them');
-    return next.imagesOutdated ? 'pulled; the worker images are out of date' : 'pulled';
+    const what = files.length ? `${files.length} file(s) pulled` : 'already up to date';
+    return next.imagesOutdated ? `${what}; the worker images are out of date` : what;
   };
 
   const impl = {
@@ -172,7 +175,7 @@ export function createActions(cfg, procs) {
     if (state.current) throw new ActionError(409, 'busy', `${state.current.name} is running`);
     if (touchesRun(name, body) && !body.force) {
       const workers = await workerContainers();
-      if (workers.length) throw new ActionError(409, 'run-active', 'A run is in progress. Stopping or restarting the server, or rebuilding the images, makes it fail.');
+      if (workers.length) throw new ActionError(409, 'run-active', 'Stopping or restarting the server, or rebuilding the images, makes the current run fail.');
     }
     state.current = { name, startedAt: new Date().toISOString() };
     procs.emit('action', { name, state: 'started' });

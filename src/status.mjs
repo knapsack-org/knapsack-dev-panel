@@ -76,7 +76,7 @@ export function readPins(cfg) {
 export async function imagesStatus(cfg) {
   const pins = readPins(cfg);
   const serverInputsAt = await gitTime(cfg.repos['knapsack-server'], ['images', 'apps/worker-agent', 'libs/contracts']);
-  const out = {};
+  const out = Object.fromEntries(ENVS.map((env) => [env, null])); // fixed order for the page
   await Promise.all(
     ENVS.map(async (env) => {
       const res = await run('docker', ['image', 'inspect', imageName(env), '--format', '{{.Created}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'], {
