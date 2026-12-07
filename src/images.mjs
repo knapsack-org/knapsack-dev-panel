@@ -6,19 +6,8 @@ import { pnpmCommand, run, runOk } from './exec.mjs';
 import { imageName, readPins } from './status.mjs';
 
 export const SOURCES = ['pinned', 'local'];
-// shortcut: copy of HIDDEN in knapsack-server scripts/catalog.mjs, update both when it changes.
-export const HIDDEN = new Set(['qaoa', 'qaoa_a10']);
-
 export const catalogDir = (cfg) => join(cfg.dataDir, 'catalog');
 export const hasLocalCatalog = (cfg) => ENVS.every((env) => existsSync(join(catalogDir(cfg), `catalog.${env}.json`)));
-
-/** The catalog as the API serves it: hidden algorithms removed. */
-export function filterCatalog(describe) {
-  const out = structuredClone(describe);
-  out.algorithms = out.algorithms.filter((a) => !HIDDEN.has(a.id));
-  for (const id of HIDDEN) delete out.algorithm_schemas?.[id];
-  return out;
-}
 
 // Git Bash's GNU tar reads "C:" as a remote host; Windows' own bsdtar does not.
 const tarCmd = () => {
@@ -96,17 +85,19 @@ export async function buildImage(cfg, env, source, log) {
   }
 }
 
-/** `describe` of the image → <dataDir>/catalog/catalog.<env>.json; the other environment keeps the tracked file. */
+/**
+ * `describe` of the image → <dataDir>/catalog/catalog.<env>.json; the other environment keeps the tracked file.
+ * Unlike knapsack-server scripts/catalog.mjs, nothing is hidden: qaoa and qaoa_a10 can be run locally (small instances only).
+ */
 export async function writeCatalog(cfg, env, image, log) {
   const tracked = (e) => join(cfg.repos['knapsack-server'], 'libs', 'catalog', `catalog.${e}.json`);
   const res = await runOk('docker', ['run', '--rm', image, 'describe'], { timeoutMs: 120000 });
   const describe = JSON.parse(res.stdout);
   const expected = JSON.parse(readFileSync(tracked(env), 'utf8')).project;
   if (describe.project !== expected || !Array.isArray(describe.algorithms)) throw new Error(`${env}: describe gave project ${describe.project}, expected ${expected}`);
-  const out = filterCatalog(describe);
   mkdirSync(catalogDir(cfg), { recursive: true });
-  writeFileSync(join(catalogDir(cfg), `catalog.${env}.json`), JSON.stringify(out, null, 2) + '\n');
-  log(`${env}: catalog with ${out.algorithms.length} algorithms → ${catalogDir(cfg)}`);
+  writeFileSync(join(catalogDir(cfg), `catalog.${env}.json`), JSON.stringify(describe, null, 2) + '\n');
+  log(`${env}: catalog with ${describe.algorithms.length} algorithms → ${catalogDir(cfg)}`);
   for (const other of ENVS) {
     const file = join(catalogDir(cfg), `catalog.${other}.json`);
     if (!existsSync(file)) copyFileSync(tracked(other), file);

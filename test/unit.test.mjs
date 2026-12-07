@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkBody } from '../src/actions.mjs';
 import { afterPull, parseGitStatus } from '../src/git.mjs';
-import { filterCatalog } from '../src/images.mjs';
 import { imageOutdated, parseComposePs, parseWorkers } from '../src/status.mjs';
 
 test('parseGitStatus: branch, ahead/behind, dirty', () => {
@@ -40,14 +39,6 @@ test('afterPull decides install, stack, restart and images', () => {
   assert.deepEqual(afterPull('knapsack-server', ['docker-compose.yml', 'images/pins.json']), { install: false, stack: true, restart: 'server', imagesOutdated: true });
   assert.deepEqual(afterPull('knapsack-server', ['apps/api/src/x.ts']), { install: false, stack: false, restart: 'server', imagesOutdated: false });
   assert.equal(afterPull('knapview', ['images/x']).imagesOutdated, false);
-});
-
-test('filterCatalog removes hidden algorithms and their schemas', () => {
-  const d = { project: 'p', algorithms: [{ id: 'dp' }, { id: 'qaoa' }, { id: 'qaoa_a10' }], algorithm_schemas: { dp: {}, qaoa: {}, qaoa_a10: {} } };
-  const out = filterCatalog(d);
-  assert.deepEqual(out.algorithms, [{ id: 'dp' }]);
-  assert.deepEqual(Object.keys(out.algorithm_schemas), ['dp']);
-  assert.equal(d.algorithms.length, 3, 'input unchanged');
 });
 
 test('checkBody allow-lists', () => {
